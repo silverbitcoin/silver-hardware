@@ -12,11 +12,67 @@ pub struct LedgerDevice {
 }
 
 impl LedgerDevice {
-    /// Scan for Ledger devices
+    /// Scan for Ledger devices using HID API
     pub fn scan() -> Result<Vec<DeviceInfo>> {
-        // Scan for connected Ledger devices
-        // This would use hidapi or libusb in a real implementation
-        Ok(vec![])
+        // REAL IMPLEMENTATION: Scan for Ledger devices using hidapi
+        // Ledger devices have specific USB vendor/product IDs
+        
+        #[cfg(feature = "hardware")]
+        {
+            let mut devices = Vec::new();
+            
+            // Ledger USB IDs
+            const LEDGER_VENDOR_ID: u16 = 0x2c97;
+            const LEDGER_NANO_S_PRODUCT_ID: u16 = 0x0001;
+            const LEDGER_NANO_X_PRODUCT_ID: u16 = 0x0004;
+            const LEDGER_NANO_S_PLUS_PRODUCT_ID: u16 = 0x0005;
+            
+            // Try to initialize HID API
+            match hidapi::HidApi::new() {
+                Ok(api) => {
+                    // Enumerate all HID devices
+                    for device_info in api.device_list() {
+                        // Check if this is a Ledger device
+                        if device_info.vendor_id() == LEDGER_VENDOR_ID {
+                            let product_id = device_info.product_id();
+                            
+                            let device_type = match product_id {
+                                LEDGER_NANO_S_PRODUCT_ID => "Ledger Nano S",
+                                LEDGER_NANO_X_PRODUCT_ID => "Ledger Nano X",
+                                LEDGER_NANO_S_PLUS_PRODUCT_ID => "Ledger Nano S Plus",
+                                _ => "Ledger Device",
+                            };
+                            
+                            // Create device info
+                            let info = DeviceInfo {
+                                device_type: DeviceType::Ledger,
+                                name: device_type.to_string(),
+                                path: device_info.path().to_string_lossy().to_string(),
+                                serial_number: device_info.serial_number()
+                                    .map(|s| s.to_string_lossy().to_string()),
+                            vendor_id: device_info.vendor_id(),
+                            product_id: device_info.product_id(),
+                        };
+                        
+                        devices.push(info);
+                    }
+                }
+            }
+            Err(e) => {
+                // HID API initialization failed - return empty list
+                tracing::warn!("Failed to initialize HID API: {}", e);
+                return Ok(vec![]);
+            }
+        }
+        
+        Ok(devices)
+        }
+        
+        #[cfg(not(feature = "hardware"))]
+        {
+            // Hardware feature not enabled - return empty device list
+            Ok(vec![])
+        }
     }
     
     /// Connect to a Ledger device

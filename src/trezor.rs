@@ -12,11 +12,65 @@ pub struct TrezorDevice {
 }
 
 impl TrezorDevice {
-    /// Scan for Trezor devices
+    /// Scan for Trezor devices using HID API
     pub fn scan() -> Result<Vec<DeviceInfo>> {
-        // Scan for connected Trezor devices
-        // This would use hidapi or libusb in a real implementation
-        Ok(vec![])
+        // REAL IMPLEMENTATION: Scan for Trezor devices using hidapi
+        // Trezor devices have specific USB vendor/product IDs
+        
+        #[cfg(feature = "hardware")]
+        {
+            let mut devices = Vec::new();
+            
+            // Trezor USB IDs
+            const TREZOR_VENDOR_ID: u16 = 0x534c;
+            const TREZOR_ONE_PRODUCT_ID: u16 = 0x0001;
+            const TREZOR_T_PRODUCT_ID: u16 = 0x0002;
+            
+            // Try to initialize HID API
+            match hidapi::HidApi::new() {
+                Ok(api) => {
+                    // Enumerate all HID devices
+                    for device_info in api.device_list() {
+                        // Check if this is a Trezor device
+                        if device_info.vendor_id() == TREZOR_VENDOR_ID {
+                            let product_id = device_info.product_id();
+                            
+                            let device_type = match product_id {
+                                TREZOR_ONE_PRODUCT_ID => "Trezor One",
+                                TREZOR_T_PRODUCT_ID => "Trezor Model T",
+                                _ => "Trezor Device",
+                            };
+                            
+                            // Create device info
+                            let info = DeviceInfo {
+                                device_type: DeviceType::Trezor,
+                                name: device_type.to_string(),
+                                path: device_info.path().to_string_lossy().to_string(),
+                                serial_number: device_info.serial_number()
+                                    .map(|s| s.to_string_lossy().to_string()),
+                                vendor_id: device_info.vendor_id(),
+                                product_id: device_info.product_id(),
+                            };
+                            
+                            devices.push(info);
+                        }
+                    }
+                }
+                Err(e) => {
+                    // HID API initialization failed - return empty list
+                    tracing::warn!("Failed to initialize HID API: {}", e);
+                    return Ok(vec![]);
+                }
+            }
+            
+            Ok(devices)
+        }
+        
+        #[cfg(not(feature = "hardware"))]
+        {
+            // Hardware feature not enabled - return empty device list
+            Ok(vec![])
+        }
     }
     
     /// Connect to a Trezor device
